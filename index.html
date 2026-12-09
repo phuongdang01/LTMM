@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#081321" />
+    <title>Hệ thống truyền thông Hybrid QKD-AES</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div><p class="eyebrow">Security Operations Console</p><h1>Hybrid QKD-AES</h1></div>
+        <div class="system-status"><span></span> Hệ thống hoạt động</div>
+      </header>
+
+      <main class="dashboard">
+        <section class="topology panel">
+          <div class="panel-heading">
+            <div><p class="eyebrow">Mạng truyền thông</p><h2>Sơ đồ vận hành</h2></div>
+            <div class="stage-status" id="stageStatus">Sẵn sàng</div>
+          </div>
+
+          <div class="network">
+            <section class="node alice">
+              <div class="node-heading"><span class="avatar">A</span><div><small>Người gửi</small><strong>ALICE</strong></div></div>
+              <div class="module"><span class="module-icon">Q</span><div><strong>QKD Module</strong><small>BB84 · Photon source</small></div></div>
+              <div class="module"><span class="module-icon">K</span><div><strong>Key Management</strong><small id="aliceKey">Chưa có khóa</small></div></div>
+              <div class="module"><span class="module-icon">E</span><div><strong>AES-GCM Encryptor</strong><small>256-bit authenticated</small></div></div>
+            </section>
+
+            <div class="channel-area">
+              <div class="orchestrator"><strong>SDN Orchestrator</strong><small>ETSI GS QKD 020</small></div>
+              <div class="channel quantum"><span>Quantum channel</span><div class="packet-flow" id="quantumFlow"><i></i></div></div>
+              <div class="channel classical"><span>Classical channel</span><div class="packet-flow" id="classicalFlow"><i></i></div></div>
+            </div>
+
+            <section class="node bob">
+              <div class="node-heading"><span class="avatar">B</span><div><small>Người nhận</small><strong>BOB</strong></div></div>
+              <div class="module"><span class="module-icon">Q</span><div><strong>QKD Module</strong><small>Detector · Basis match</small></div></div>
+              <div class="module"><span class="module-icon">K</span><div><strong>Key Management</strong><small id="bobKey">Chưa đồng bộ</small></div></div>
+              <div class="module"><span class="module-icon">D</span><div><strong>AES-GCM Decryptor</strong><small>Verify & decrypt</small></div></div>
+            </section>
+          </div>
+        </section>
+
+        <aside class="control-column">
+          <section class="panel controls">
+            <div class="panel-heading compact"><div><p class="eyebrow">Điều khiển</p><h2>Phiên truyền</h2></div></div>
+            <label for="message">Nội dung cần truyền</label>
+            <textarea id="message" rows="4">Hệ thống Hybrid QKD-AES đã sẵn sàng.</textarea>
+            <button class="primary" id="generateBtn">Tạo khóa QKD</button>
+            <button class="secondary" id="sendBtn" disabled>Gửi dữ liệu mã hóa</button>
+          </section>
+
+          <section class="panel metrics">
+            <div><small>Khóa</small><strong id="keyLength">256-bit</strong></div>
+            <div><small>QBER</small><strong id="qber">--</strong></div>
+            <div><small>Trạng thái</small><strong id="authStatus">Chờ</strong></div>
+          </section>
+
+          <section class="panel log">
+            <div class="panel-heading compact"><div><p class="eyebrow">Sự kiện</p><h2>Audit log</h2></div></div>
+            <div id="eventLog" class="event-log" aria-live="polite">
+              <p><time>00:00</time><span>Chờ khởi tạo phiên khóa</span></p>
+            </div>
+          </section>
+        </aside>
+
+        <section class="panel message-preview">
+          <div><p class="eyebrow">Alice gửi</p><code id="cipherText">Chưa có ciphertext</code></div>
+          <div><p class="eyebrow">Bob nhận</p><code id="plainText">Chưa giải mã</code></div>
+        </section>
+      </main>
+    </div>
+    <script src="app.js"></script>
+  </body>
+</html>
