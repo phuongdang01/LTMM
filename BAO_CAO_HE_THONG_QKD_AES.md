@@ -280,7 +280,24 @@ Dự án là công cụ demo, không phải triển khai QKD đầu cuối. Các
 - Xây dựng SDN controller thực để điều phối tài nguyên mạng.
 - Đánh giá theo yêu cầu vận hành, an toàn và tuân thủ tiêu chuẩn.
 
-## 14. Kết luận
+## 14. Tính năng bảo mật nâng cao
+
+Phiên bản demo đã bổ sung các cơ chế sau:
+
+- HMAC-SHA-256 session binding để xác thực dữ liệu, Key ID, sequence và timestamp.
+- AES-GCM với Additional Authenticated Data (AAD) nhằm liên kết ciphertext với phiên Alice-Bob.
+- Sequence number và replay window để phát hiện việc gửi lại bản tin cũ.
+- Kiểm tra timestamp để từ chối ciphertext quá hạn.
+- Kịch bản tamper ciphertext để mô phỏng mất toàn vẹn.
+- Kịch bản Eve đánh chặn để hủy khóa khi QBER vượt ngưỡng.
+- Kịch bản Eve nghe thụ động để cảnh báo tình trạng nhiễu tăng.
+- Key lifecycle với trạng thái Active, Expired và Revoked.
+- Rotate key để tạo phiên khóa mới và revoke key để vô hiệu hóa phiên hiện tại.
+- Bộ kiểm thử tự động cho happy path, tamper và replay.
+
+Các cơ chế này là mô phỏng trình duyệt để minh họa kiến trúc. Hệ thống thực cần HSM/KMS, chứng thư endpoint, mutual TLS, anti-replay cửa sổ lõm và thiết bị QKD kết nối phần cứng.
+
+## 15. Kết luận
 
 Hệ thống Hybrid QKD-AES trong dự án là một bản demo trình duyệt minh họa kiến trúc truyền thông bảo mật kết hợp QKD và mã hóa AES-GCM. Quy trình trình bày bao gồm tạo khóa mô phỏng, đồng bộ KMS, truyền ciphertext qua kênh cổ điển, giải mã và xác thực tại Bob.
 

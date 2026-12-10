@@ -48,9 +48,24 @@
           <section class="panel controls">
             <div class="panel-heading compact"><div><p class="eyebrow">Điều khiển</p><h2>Phiên truyền</h2></div></div>
             <label for="message">Nội dung cần truyền</label>
-            <textarea id="message" rows="4">Hệ thống Hybrid QKD-AES đã sẵn sàng.</textarea>
-            <button class="primary" id="generateBtn">Tạo khóa QKD</button>
-            <button class="secondary" id="sendBtn" disabled>Gửi dữ liệu mã hóa</button>
+            <textarea id="message" rows="3">Hệ thống Hybrid QKD-AES đã sẵn sàng.</textarea>
+
+            <label for="qkdScenario">Kịch bản kênh lượng tử</label>
+            <select id="qkdScenario">
+              <option value="normal">Không nghe lén</option>
+              <option value="passive">Eve nghe thụ động</option>
+              <option value="intercept">Eve đánh chặn</option>
+            </select>
+
+            <div class="button-grid">
+              <button class="primary" id="generateBtn">Tạo khóa QKD</button>
+              <button class="secondary" id="sendBtn" disabled>Gửi mã hóa</button>
+              <button class="secondary" id="rotateBtn" disabled>Rotate key</button>
+              <button class="danger" id="revokeBtn" disabled>Revoke key</button>
+            </div>
+
+            <label class="check-control"><input type="checkbox" id="tamperToggle" /> Giả lập mất toàn vẹn ciphertext</label>
+            <label class="check-control"><input type="checkbox" id="replayToggle" /> Giả lập replay message</label>
           </section>
 
           <section class="panel metrics">
@@ -67,9 +82,20 @@
           </section>
         </aside>
 
-        <section class="panel message-preview">
-          <div><p class="eyebrow">Alice gửi</p><code id="cipherText">Chưa có ciphertext</code></div>
-          <div><p class="eyebrow">Bob nhận</p><code id="plainText">Chưa giải mã</code></div>
+        <section class="panel operations">
+          <div class="message-preview">
+            <div><p class="eyebrow">Alice gửi</p><code id="cipherText">Chưa có ciphertext</code></div>
+            <div><p class="eyebrow">Bob nhận</p><code id="plainText">Chưa giải mã</code></div>
+          </div>
+          <div class="ops-controls">
+            <div class="metric-strip">
+              <span>Key state: <strong id="keyState">None</strong></span>
+              <span>Lifetime: <strong id="keyLifetime">--</strong></span>
+              <span>Sequence: <strong id="sequenceValue">0</strong></span>
+              <span>Integrity: <strong id="integrityStatus">Chưa kiểm tra</strong></span>
+            </div>
+            <button class="secondary" id="testSuiteBtn">Chạy kiểm thử hệ thống</button>
+          </div>
         </section>
       </main>
     </div>
