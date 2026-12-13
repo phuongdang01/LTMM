@@ -116,7 +116,7 @@ Quá trình tạo khóa bao gồm:
 1. Mô phỏng phát basis ngẫu nhiên và truyền photon trên kênh lượng tử.
 2. Tạo 32 byte dữ liệu ngẫu nhiên bằng `crypto.getRandomValues()`.
 3. Import dữ liệu thành khóa AES-GCM 256-bit.
-4. Tạo khóa HMAC-SHA-256 từ cùng phiên khóa để xác thực cấu trúc phiên truyền.
+4. Dùng HKDF-SHA-256 và salt ngẫu nhiên để dẫn xuất riêng khóa AES-GCM và khóa HMAC-SHA-256 từ material phiên.
 5. Tính và hiển thị QBER mô phỏng.
 6. Nếu Eve đánh chặn, chuyển KMS sang trạng thái `Revoked` và yêu cầu tạo phiên mới.
 7. Nếu an toàn, hiển thị Key ID cho Alice và Bob đồng bộ cùng Key ID.
@@ -130,7 +130,7 @@ Sau khi khóa được tạo, người dùng nhập nội dung cần truyền v�
 3. Tạo Initialization Vector 12-byte ngẫu nhiên.
 4. Tạo chuỗi AAD liên kết phiên `HQC1`, hai đầu, Key ID, sequence và timestamp.
 5. Mã hóa plaintext bằng AES-GCM kèm AAD và authentication tag 128-bit.
-6. Tạo HMAC-SHA-256 xác thực Key ID, sequence, timestamp, IV và ciphertext.
+6. Tạo HMAC-SHA-256 bằng khóa dẫn xuất riêng, xác thực Key ID, sequence, timestamp, IV và ciphertext.
 7. Ghép dữ liệu thành envelope JSON.
 8. Mã hóa các trường nhị phân sang Base64 để hiển thị và mô phỏng truyền qua kênh cổ điển.
 
@@ -154,14 +154,15 @@ Cấu trúc này liên kết dữ liệu truyền với phiên khóa cụ thể 
 
 Bob kiểm tra envelope theo trình tự sau:
 
-1. Kiểm tra sequence đã xuất hiện trong tập sequence đã nhận của phiên hay chưa.
-2. Từ chối timestamp cũ hơn 5 phút; phiên bản hiện tại chưa từ chối timestamp nằm trong tương lai.
-3. Kiểm tra Key ID có khớp với phiên khóa hiện tại không.
-4. Tái tạo HMAC-SHA-256 và so sánh với MAC nhận được.
-5. Tách IV và ciphertext rồi chạy AES-GCM với cùng AAD.
-6. Chỉ hiển thị plaintext khi HMAC và GCM tag đều hợp lệ.
+1. Kiểm tra envelope, version, sequence nguyên dương và timestamp hữu hạn.
+2. Từ chối sequence trùng hoặc thấp hơn sequence cao nhất đã nhận.
+3. Từ chối timestamp cũ hơn 5 phút hoặc lệch về tương lai quá 30 giây.
+4. Kiểm tra Key ID có khớp với phiên khóa hiện tại không.
+5. Dùng Web Crypto `subtle.verify` xác thực HMAC-SHA-256.
+6. Tách IV và ciphertext rồi chạy AES-GCM với cùng AAD.
+7. Chỉ hiển thị plaintext khi HMAC và GCM tag đều hợp lệ.
 
-Kịch bản **Giả lập mất toàn vẹn ciphertext** thay đổi một byte của ciphertext nhưng giữ nguyên MAC, vì vậy HMAC bị từ chối trước khi AES-GCM được gọi. Kịch bản **Giả lập replay message** gửi lại envelope đã xử lý; handler demo đánh dấu lần gửi này là replay và từ chối.
+Dropdown **Kịch bản kiểm thử bản tin** cho phép thử riêng: sửa ciphertext rồi tính lại HMAC để kiểm tra GCM tag; sửa MAC; timestamp quá hạn/tương lai; Key ID sai; và sequence cũ đến muộn. Checkbox **Giả lập replay message** gửi lại envelope cuối. Tất cả đều bị từ chối trước khi plaintext được hiển thị.
 
 ## 6. Các yêu cầu bảo mật
 
@@ -171,7 +172,7 @@ Khóa bí mật được tạo ngẫu nhiên; dữ liệu ứng dụng được 
 
 ### 6.2. Tính toàn vẹn
 
-AES-GCM tạo authentication tag 128-bit. Hệ thống còn dùng HMAC-SHA-256 để xác thực metadata: Key ID, sequence, timestamp, IV và ciphertext. Khi một byte thay đổi, ít nhất một lớp xác thực sẽ thất bại.
+AES-GCM tạo authentication tag 128-bit. Hệ thống còn dùng HMAC-SHA-256 với khóa dẫn xuất riêng để xác thực metadata: Key ID, sequence, timestamp, IV và ciphertext. Có thể kiểm tra độc lập cả HMAC lẫn GCM tag bằng các fault mode.
 
 ### 6.3. Tính xác thực
 
@@ -181,7 +182,7 @@ Session binding đảm bảo Alice/Bob đang tham chiếu cùng Key ID và seque
 
 ### 6.4. Chống replay
 
-Bob duy trì một tập sequence đã nhận trong bộ nhớ của phiên hiện tại và từ chối sequence trùng. Đây là kiểm tra trùng lặp đơn giản, chưa phải replay window có thứ tự: sequence mới nhưng đến sai thứ tự vẫn có thể được chấp nhận, và tập này mất khi tải lại trang hoặc tạo khóa mới. Timestamp giúp loại bản tin cũ hơn 5 phút; demo chưa chặn timestamp tương lai.
+Bob lưu sequence cao nhất đã nhận trong bộ nhớ phiên và từ chối sequence bằng hoặc thấp hơn giá trị đó. Timestamp cũ hơn 5 phút hoặc lệch tương lai quá 30 giây cũng bị từ chối. Trạng thái replay không tồn tại qua reload và chưa được lưu ở backend/KMS.
 
 ### 6.5. Quản lý vòng đời khóa
 
@@ -215,16 +216,17 @@ Giao diện gồm:
 - Bảng điều khiển phiên truyền.
 - Chọn kịch bản QKD/QBER và mô phỏng Eve.
 - Nút tạo khóa, gửi mã hóa, rotate key và revoke key.
-- Công tắc mô phỏng tamper và replay.
+- Bộ chọn fault mode: tamper GCM, tamper HMAC, timestamp cũ/tương lai, Key ID sai và sequence cũ; checkbox replay.
 - Chỉ số Key state, lifetime, sequence và integrity.
 - Chỉ số khóa, QBER và trạng thái xác thực.
 - Audit log.
 - Khung ciphertext và plaintext.
 - Nút chạy bộ kiểm thử hệ thống.
+- Nút giả lập key expiry để kiểm tra lifecycle mà không phải chờ hết TTL.
 
 Giao diện được thiết kế responsive. Desktop dùng bố cục mạng ngang với thanh điều khiển bên phải; màn hình nhỏ chuyển sang bố cục dọc hoặc cuộn ngang sơ đồ để giữ cấu trúc Alice-Kênh-Bob.
 
-Bản giao diện điều khiển đã được nén theo grid cố định và cho phần điều khiển cuộn trong panel, nhằm tránh chồng lấn lên phần Metrics hoặc Audit log ở màn hình 1280×800.
+Bản giao diện điều khiển dùng dashboard có thể tăng chiều cao theo nội dung; Audit log có vùng cuộn riêng, ciphertext có vùng cuộn riêng để tránh che khuất sự kiện hoặc panel kết quả ở các viewport đã kiểm tra.
 
 ## 9. Luồng xử lý phần mềm
 
@@ -256,11 +258,11 @@ sequenceDiagram
 4. Chờ KMS Alice/Bob đồng bộ Key ID và xem QBER.
 5. Nhập hoặc giữ nguyên nội dung trong ô dữ liệu.
 6. Nhấn **Gửi mã hóa** để quan sát ciphertext và plaintext.
-7. Bật **Giả lập mất toàn vẹn ciphertext** để kiểm tra tamper detection.
-8. Bật **Giả lập replay message** để kiểm tra sequence chống replay.
-9. Dùng **Rotate key** để đổi Key ID và vòng đời khóa.
-10. Dùng **Revoke key** để vô hiệu hóa khóa hiện tại.
-11. Nhấn **Chạy kiểm thử hệ thống** để chạy liên tiếp happy path, tamper và replay.
+7. Trong **Kịch bản kiểm thử bản tin**, chọn một mode như tamper GCM, HMAC sai, timestamp cũ/tương lai, Key ID sai hoặc sequence cũ đến muộn rồi gửi.
+8. Để kiểm tra replay, gửi ít nhất một tin thành công, bật **Giả lập replay message** rồi gửi lại.
+9. Dùng **Rotate key** để đổi Key ID; dùng **Revoke key** để vô hiệu hóa khóa.
+10. Nhấn **Giả lập hết hạn** để kiểm tra trạng thái `Expired` ngay, hoặc chờ TTL 5 phút.
+11. Nhấn **Chạy kiểm thử hệ thống** để chạy các luồng hợp lệ và lỗi bảo mật.
 
 Có thể mở trên máy cục bộ bằng cách mở `index.html` hoặc chạy một HTTP server tại thư mục dự án.
 
@@ -285,43 +287,45 @@ Có thể mở trên máy cục bộ bằng cách mở `index.html` hoặc chạ
 | Trao đổi bình thường | Chọn “Không nghe lén”, tạo khóa rồi gửi tin | Sinh khóa, đồng bộ Key ID, Bob xác thực và giải mã | Đã chạy end-to-end |
 | Eve nghe thụ động | Chọn “Eve nghe thụ động”, tạo khóa | QBER 3-5%, ghi cảnh báo và vẫn cấp khóa | Đã xác nhận nhánh giao diện |
 | Eve đánh chặn | Chọn “Eve đánh chặn”, tạo khóa | QBER 7-10.5%, hủy khóa và từ chối phiên | Đã xác nhận nhánh giao diện |
-| Thay đổi ciphertext | Bật checkbox tamper rồi gửi | Ciphertext bị đổi, HMAC sai nên Bob từ chối trước bước AES-GCM | Đã chạy end-to-end |
+| GCM tag sai độc lập | Chọn “Sửa ciphertext, giữ HMAC hợp lệ” | HMAC qua, AES-GCM tag thất bại và Bob từ chối | Đã chạy end-to-end |
+| HMAC sai | Chọn “Sửa HMAC” | `subtle.verify` trả false và Bob từ chối | Đã chạy end-to-end |
 | Gửi lại bản tin | Gửi thành công một tin, bật checkbox replay và gửi | Envelope gần nhất bị từ chối là replay | Đã chạy end-to-end |
+| Timestamp cũ/tương lai | Chọn mode timestamp rồi gửi | Bản tin quá hạn hoặc vượt skew 30 giây bị từ chối | Đã chạy end-to-end |
+| Key ID không khớp | Chọn “Key ID không khớp” | Bob từ chối trước xác thực/decrypt | Đã chạy end-to-end |
+| Sequence cũ đến muộn | Gửi ít nhất hai tin hợp lệ, chọn mode sequence cũ | Bob từ chối sequence thấp hơn watermark | Đã chạy end-to-end |
 | Nội dung rỗng | Xóa nội dung rồi gửi | Không mã hóa, ghi log cảnh báo và giữ focus ở ô nhập | Có trong code, chưa chạy tự động |
 | Key rotation/revoke | Nhấn Rotate key hoặc Revoke key | Tạo Key ID mới hoặc vô hiệu hóa khóa; revoke khóa nút gửi | Đã xác nhận thủ công |
-| Hết hạn khóa | Chờ TTL 5 phút | Khóa chuyển sang `Expired` và gửi bị khóa | Có trong code, chưa chờ/test trực tiếp |
-| Timestamp cũ | Gửi envelope cũ hơn 5 phút | Nhánh receive từ chối bằng lỗi `STALE` | Có trong code, chưa có control UI/test |
-| Key ID không khớp | Gửi envelope mang Key ID khác phiên | Nhánh receive từ chối bằng lỗi `KEY` | Có trong code, chưa có control UI/test |
+| Hết hạn khóa | Chờ TTL hoặc nhấn “Giả lập hết hạn” | Khóa chuyển `Expired` và gửi bị khóa | Đã chạy qua nút mô phỏng |
 
 ### 11.3. Kết quả kiểm thử an ninh
 
-- Tamper ciphertext làm HMAC từ chối bản tin trước khi kiểm tra AES-GCM tag.
-- Replay envelope làm Bob phát hiện sequence đã xử lý trong phiên hiện tại.
+- Tamper ciphertext với HMAC hợp lệ làm AES-GCM tag từ chối bản tin.
+- MAC bị sửa làm `subtle.verify` từ chối bản tin.
+- Timestamp cũ/tương lai, Key ID sai, sequence cũ và replay đều bị chặn đúng nhánh.
 - Eve đánh chặn làm QBER cao, hiển thị cảnh báo và hủy khóa.
 - Eve thụ động hiển thị cảnh báo nhiễu tăng.
 - Revoke làm trạng thái khóa chuyển `Revoked` và chặn gửi dữ liệu.
 - Rotate tạo Key ID mới và làm khóa trở lại `Active`.
-- Bộ kiểm thử chạy tuần tự happy path, tamper và replay.
+- Bộ kiểm thử chạy tuần tự happy path, GCM, HMAC, stale/future, Key ID, sequence và replay.
+- Giả lập expire chuyển khóa sang `Expired` và vô hiệu hóa thao tác gửi.
 
 ### 11.4. Kiểm thử giao diện
 
-- Kiểm tra desktop viewport 1280×800.
-- Xác nhận control panel không tràn hoặc chồng lên metrics/audit log.
+- Kiểm tra desktop 1280×800 và mobile 390×844.
+- Xác nhận panel điều khiển, Metrics, Audit log và Operations không chồng lấn.
+- Audit log cuộn độc lập khi số sự kiện vượt chiều cao panel; ciphertext cuộn độc lập khi dài.
 - Kiểm tra nút, checkbox, dropdown và metric strip hiển thị trong khung panel.
 
 ### 11.5. Các trường hợp còn thiếu
+### 11.5. Các trường hợp còn thiếu
 
-Các trường hợp đáng bổ sung để tăng độ bao phủ:
+Các thiếu sót quan trọng còn lại:
 
-- **Kiểm tra AES-GCM độc lập:** thay đổi ciphertext/tag nhưng tính lại HMAC hợp lệ để xác nhận GCM tag tự chặn dữ liệu. Tamper UI hiện tại chỉ chứng minh HMAC.
-- **HMAC sai độc lập:** sửa MAC nhưng giữ nguyên ciphertext để kiểm tra rõ nhánh xác thực MAC.
-- **Timestamp:** kiểm tra bản tin quá hạn, timestamp tương lai, sai định dạng và sai lệch đồng hồ.
-- **Sequence/replay:** kiểm tra sequence trùng, đến không theo thứ tự, giảm lùi, vượt giới hạn và replay sau reload.
-- **Key binding:** thử Key ID sai, khóa đã revoke/expired, rotate giữa lúc bản tin đang truyền và khóa Alice/Bob không đồng bộ.
-- **Lifecycle:** test tự động cho TTL hết hạn, rotate sau expire, revoke lặp lại và gửi sau revoke.
-- **QKD:** mô hình hóa basis mismatch, tỷ lệ sifted key, error correction, privacy amplification và ngưỡng QBER cấu hình được; hiện QBER là giá trị chọn theo kịch bản.
-- **Kênh/đầu vào:** payload rỗng, quá lớn, JSON/Base64 lỗi, IV thiếu hoặc sai độ dài, mất gói và timeout.
-- **Tính liên tục:** lưu sequence/replay state qua reload hoặc dùng backend/KMS thay vì state trong bộ nhớ trình duyệt.
+- **Envelope lỗi:** kiểm thử JSON/Base64 sai, IV thiếu/sai độ dài, payload bị cắt cụt hoặc quá lớn.
+- **Timestamp:** kiểm thử định dạng sai, biên chính xác 5 phút/30 giây và chênh lệch đồng hồ.
+- **Sequence/lifecycle:** sequence rất lớn, gap, replay sau reload, gửi đồng thời, rotate khi đang truyền và thao tác revoke/expire lặp lại.
+- **QKD:** mô hình hóa basis mismatch, sifted key, error correction, privacy amplification và ngưỡng QBER tính từ kết quả đo; hiện QBER vẫn gán theo kịch bản.
+- **Vận hành:** lưu audit/KMS bền vững qua backend thay vì state trong bộ nhớ trình duyệt.
 
 ## 12. Hạn chế
 
@@ -334,7 +338,7 @@ Dự án là công cụ demo, không phải triển khai QKD đầu cuối. Các
 - Không kết nối phần cứng QKD hoặc API ETSI thật.
 - Kịch bản Eve, replay, tamper, QBER và lifecycle là mô phỏng trong trình duyệt, không phải telemetry thiết bị thật.
 - Key được tạo bằng bộ sinh số ngẫu nhiên của trình duyệt thay vì từ thiết bị QKD.
-- HMAC chia sẻ cùng khóa AES trong demo; hệ thống thật có thể dùng key hierarchy riêng.
+- HKDF tách khóa AES và HMAC trong demo, nhưng master material và salt vẫn chỉ tồn tại trong trình duyệt; chưa có HSM/KMS lưu trữ hoặc phân phối khóa thật.
 - Không bao gồm cơ chế xác thực người dùng/network endpoint đầy đủ.
 - Lifetime 5 phút và cửa sổ kiểm tra sequence trong bộ nhớ là giá trị demo, chưa cấu hình theo chính sách sản xuất.
 
@@ -372,28 +376,18 @@ Dự án là công cụ demo, không phải triển khai QKD đầu cuối. Các
 Phiên bản demo đã bổ sung các cơ chế sau:
 
 - HMAC-SHA-256 session binding để xác thực dữ liệu, Key ID, sequence và timestamp.
+- HKDF-SHA-256 với salt và context riêng để dẫn xuất khóa AES-GCM/HMAC độc lập.
 - AES-GCM với Additional Authenticated Data (AAD) nhằm liên kết ciphertext với phiên Alice-Bob.
-- Tập sequence trong bộ nhớ phiên để phát hiện bản tin trùng; chưa có replay window có thứ tự hoặc lưu bền vững.
-- Kiểm tra timestamp cũ hơn 5 phút; timestamp tương lai chưa bị chặn.
-- Kịch bản tamper ciphertext để mô phỏng mất toàn vẹn.
+- Watermark sequence trong bộ nhớ phiên để từ chối bản tin trùng hoặc đến lùi; không lưu bền vững qua reload.
+- Kiểm tra timestamp cũ hơn 5 phút và giới hạn timestamp tương lai 30 giây.
+- Fault mode tách biệt cho GCM tag, HMAC, timestamp cũ/tương lai, Key ID và sequence.
 - Kịch bản Eve đánh chặn theo lựa chọn mô phỏng để hủy phiên; QBER không được tính từ dữ liệu photon thực.
 - Kịch bản Eve nghe thụ động để cảnh báo tình trạng nhiễu tăng.
 - Key lifecycle với trạng thái Active, Expired và Revoked.
 - Rotate key để tạo phiên khóa mới và revoke key để vô hiệu hóa phiên hiện tại.
-- Bộ kiểm thử tự động cho happy path, tamper và replay.
+- Bộ kiểm thử tự động cho happy path, GCM, HMAC, stale/future, Key ID, sequence và replay; nút expire test TTL.
 
-Các trường hợp còn thiếu và được đề xuất cho vòng phát triển tiếp theo:
-
-- Tách khóa AES và HMAC bằng KDF thay vì dùng cùng raw key.
-- Tạo test riêng để xác minh AES-GCM tag, không để HMAC chặn trước như kịch bản tamper hiện tại.
-- Bổ sung kiểm tra HMAC sai độc lập và so sánh MAC bằng cách phù hợp cho hệ thống thực.
-- Từ chối timestamp tương lai, kiểm tra lệch đồng hồ và định dạng timestamp không hợp lệ.
-- Kiểm thử sequence giảm lùi, đến sai thứ tự, khoảng trống lớn và replay sau reload.
-- Thêm điều khiển/test UI cho Key ID sai, bản tin quá hạn, TTL hết, IV sai định dạng và payload bị cắt cụt.
-- Mô phỏng BB84 từ qubit/basis, sifted key và lỗi đo; hiện QBER là khoảng giá trị gán theo kịch bản.
-- Lưu trạng thái KMS/audit bền vững và kiểm thử đa phiên thay vì state trong bộ nhớ một trang.
-- Bộ kiểm thử tự động cho happy path, tamper và replay; các trường hợp HMAC/GCM độc lập, timestamp và Key ID sai chưa được tự động hóa.
-Về vai trò học tập, ứng dụng cho phép quan sát luồng end-to-end từ tạo khóa mô phỏng, quản lý khóa, đến bảo vệ dữ liệu. Các kịch bản bảo mật được phân biệt rõ giữa nhánh đã chạy kiểm thử và nhánh mới chỉ có handler trong mã nguồn. Các nội dung QKD, KMS và chống tấn công vẫn là mô phỏng trình duyệt, không thay thế đánh giá bảo mật hoặc kiểm thử thiết bị thật.
+Các khoảng trống kiểm thử còn lại được liệt kê tại mục 11.5. Về vai trò học tập, ứng dụng cho phép quan sát luồng end-to-end từ tạo khóa mô phỏng, quản lý khóa, đến bảo vệ dữ liệu. Các nội dung QKD, KMS và chống tấn công vẫn là mô phỏng trình duyệt, không thay thế đánh giá bảo mật hoặc kiểm thử thiết bị thật.
 
 Các cơ chế này là mô phỏng trình duyệt để minh họa kiến trúc. Hệ thống thực cần HSM/KMS, chứng thư endpoint, mutual TLS, anti-replay cửa sổ lõm và thiết bị QKD kết nối phần cứng.
 

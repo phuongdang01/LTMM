@@ -57,14 +57,25 @@
               <option value="intercept">Eve đánh chặn</option>
             </select>
 
+            <label for="messageScenario">Kịch bản kiểm thử bản tin</label>
+            <select id="messageScenario">
+              <option value="normal">Bản tin hợp lệ</option>
+              <option value="tamper-gcm">Sửa ciphertext, giữ HMAC hợp lệ</option>
+              <option value="tamper-mac">Sửa HMAC</option>
+              <option value="stale">Timestamp quá hạn</option>
+              <option value="future">Timestamp tương lai</option>
+              <option value="wrong-key">Key ID không khớp</option>
+              <option value="out-of-order">Sequence cũ đến muộn</option>
+            </select>
+
             <div class="button-grid">
               <button class="primary" id="generateBtn">Tạo khóa QKD</button>
               <button class="secondary" id="sendBtn" disabled>Gửi mã hóa</button>
               <button class="secondary" id="rotateBtn" disabled>Rotate key</button>
               <button class="danger" id="revokeBtn" disabled>Revoke key</button>
+              <button class="danger" id="expireBtn" disabled>Giả lập hết hạn</button>
             </div>
 
-            <label class="check-control"><input type="checkbox" id="tamperToggle" /> Giả lập mất toàn vẹn ciphertext</label>
             <label class="check-control"><input type="checkbox" id="replayToggle" /> Giả lập replay message</label>
           </section>
 
